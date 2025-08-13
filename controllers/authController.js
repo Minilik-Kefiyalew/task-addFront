@@ -4,62 +4,52 @@ const { User } = require('../models');
 // Generate JWT token
 const generateToken = (id) => {
   return jwt.sign({ id }, process.env.JWT_SECRET, {
-    expiresIn: '30d'
+    expiresIn: process.env.JWT_EXPIRES_IN || '30d'
   });
+};
+
+// Enhanced response handler
+const sendResponse = (res, status, success, message, data = null) => {
+  const response = { success, message };
+  if (data) response.data = data;
+  if (!success && process.env.NODE_ENV === 'development' && data?.error) {
+    response.error = data.error;
+  }
+  return res.status(status).json(response);
 };
 
 // Register a new user
 const register = async (req, res) => {
   const { username, email, password, country, phone } = req.body;
   
-  // Validation
   if (!username || !email || !password) {
-    return res.status(400).json({ 
-      success: false,
-      message: 'Please provide username, email, and password' 
-    });
+    return sendResponse(res, 400, false, 'Please provide username, email, and password');
   }
   
   try {
-    // Check if user exists
     const existingUser = await User.findOne({ where: { email } });
     
     if (existingUser) {
-      return res.status(400).json({ 
-        success: false,
-        message: 'User already exists with this email' 
-      });
+      return sendResponse(res, 400, false, 'User already exists with this email');
     }
     
-    // Create user
-    const user = await User.create({
-      username,
-      email,
-      password,
-      country,
-      phone
-    });
-    
-    // Generate token
+    const user = await User.create({ username, email, password, country, phone });
     const token = generateToken(user.id);
     
-    res.status(201).json({
-      success: true,
+    return sendResponse(res, 201, true, 'Registration successful', {
       token,
       user: {
-        id: user.id,
+        _id: user.id,  // Changed to _id for MongoDB/Mongoose compatibility
         username: user.username,
         email: user.email,
         country: user.country,
         phone: user.phone,
-        created_at: user.created_at
+        createdAt: user.created_at  // Consistent naming
       }
     });
   } catch (error) {
     console.error('❌ Registration error:', error.message);
-    res.status(500).json({ 
-      success: false,
-      message: 'Server error during registration',
+    return sendResponse(res, 500, false, 'Server error during registration', {
       error: process.env.NODE_ENV === 'development' ? error.message : undefined
     });
   }
@@ -69,55 +59,33 @@ const register = async (req, res) => {
 const login = async (req, res) => {
   const { email, password } = req.body;
   
-  // Validation
   if (!email || !password) {
-    return res.status(400).json({ 
-      success: false,
-      message: 'Please provide email and password' 
-    });
+    return sendResponse(res, 400, false, 'Please provide email and password');
   }
   
   try {
-    // Find user by email
     const user = await User.findOne({ where: { email } });
     
-    if (!user) {
-      return res.status(401).json({ 
-        success: false,
-        message: 'Invalid credentials' 
-      });
+    if (!user || !(await user.comparePassword(password))) {
+      return sendResponse(res, 401, false, 'Invalid credentials');
     }
     
-    // Check password
-    const isMatch = await user.comparePassword(password);
-    
-    if (!isMatch) {
-      return res.status(401).json({ 
-        success: false,
-        message: 'Invalid credentials' 
-      });
-    }
-    
-    // Generate token
     const token = generateToken(user.id);
     
-    res.json({
-      success: true,
+    return sendResponse(res, 200, true, 'Login successful', {
       token,
       user: {
-        id: user.id,
+        _id: user.id,  // Changed to _id
         username: user.username,
         email: user.email,
         country: user.country,
         phone: user.phone,
-        created_at: user.created_at
+        createdAt: user.created_at
       }
     });
   } catch (error) {
     console.error('❌ Login error:', error.message);
-    res.status(500).json({ 
-      success: false,
-      message: 'Server error during login',
+    return sendResponse(res, 500, false, 'Server error during login', {
       error: process.env.NODE_ENV === 'development' ? error.message : undefined
     });
   }
@@ -131,21 +99,22 @@ const getMe = async (req, res) => {
     });
     
     if (!user) {
-      return res.status(404).json({ 
-        success: false,
-        message: 'User not found' 
-      });
+      return sendResponse(res, 404, false, 'User not found');
     }
     
-    res.json({
-      success: true,
-      user
+    return sendResponse(res, 200, true, 'Profile retrieved successfully', {
+      user: {
+        _id: user.id,
+        username: user.username,
+        email: user.email,
+        country: user.country,
+        phone: user.phone,
+        createdAt: user.created_at
+      }
     });
   } catch (error) {
     console.error('❌ Get profile error:', error.message);
-    res.status(500).json({ 
-      success: false,
-      message: 'Server error fetching profile',
+    return sendResponse(res, 500, false, 'Server error fetching profile', {
       error: process.env.NODE_ENV === 'development' ? error.message : undefined
     });
   }
