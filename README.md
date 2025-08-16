@@ -27,6 +27,6 @@ A lightweight task management app built with Node.js, Express, and MySQL. Add ta
 
 1. **Clone the repo**:
    ```bash
-   git clone https://github.com/<your-username>/task-tracker.git
+   [git clone (https://github.com/Minilik-Kefiyalew/task-addback.git)
    cd task-tracker
    ```
